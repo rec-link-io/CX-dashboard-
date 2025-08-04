@@ -1,0 +1,2323 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script>
+        <!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>CircleX - Dashboard</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- PWA Manifest and Icon -->
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png" type="image/png">
+  <meta name="theme-color" content="#001a33">
+  <style>
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', sans-serif;
+      background: #fff;
+      color: #000;
+      transition: background 0.3s, color 0.3s;
+      padding-bottom: 60px; /* Space for bottom nav */
+    }
+
+    body.dark-theme {
+      background: #001a33;
+      color: #fff;
+    }
+
+    /* Top Navbar */
+    .top-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 15px;
+      border-bottom: 1px solid #ccc;
+      position: relative;
+      z-index: 1000;
+    }
+
+    body.dark-theme .top-nav {
+      border-bottom: 1px solid #444;
+    }
+
+    .top-nav img {
+      height: 40px;
+    }
+
+    .top-nav-right {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      font-size: 1rem;
+    }
+
+    .nav-toggle {
+      cursor: pointer;
+      font-size: 1.2rem;
+    }
+
+    /* Navigation Popup */
+    .nav-popup {
+      display: none;
+      position: fixed;
+      top: 0;
+      right: -300px;
+      width: 250px;
+      height: 100%;
+      background: rgba(200, 200, 200, 0.3);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-left: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow: -2px 0 5px rgba(0, 0, 0, 0.2);
+      transition: right 0.3s ease;
+      z-index: 1001;
+      padding: 20px;
+    }
+
+    body.dark-theme .nav-popup {
+      background: rgba(50, 50, 50, 0.3);
+    }
+
+    .nav-popup.active {
+      display: block;
+      right: 0;
+    }
+
+    .nav-popup ul {
+      list-style: none;
+      padding: 0;
+      margin: 20px 0;
+    }
+
+    .nav-popup ul li {
+      margin: 20px 0;
+    }
+
+    .nav-popup ul li a {
+      color: #000;
+      text-decoration: none;
+      font-size: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    body.dark-theme .nav-popup ul li a {
+      color: #fff;
+    }
+
+    .nav-popup-close {
+      font-size: 1.2rem;
+      cursor: pointer;
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      color: #000;
+    }
+
+    body.dark-theme .nav-popup-close {
+      color: #fff;
+    }
+.crypto-logo {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+    /* Crypto Ticker */
+    .crypto-ticker {
+      background: #001f3f;
+      color: white;
+      padding: 6px 15px;
+      white-space: nowrap;
+      overflow: hidden;
+      box-sizing: border-box;
+    }
+
+    body.dark-theme .crypto-ticker {
+      background: #003366;
+    }
+
+    .crypto-ticker span {
+      display: inline-block;
+      animation: ticker-scroll 30s linear infinite;
+    }
+
+    @keyframes ticker-scroll {
+      9% {
+        transform: translateX(10%);
+      }
+      100% {
+        transform: translateX(-80%);
+      }
+    }
+
+    /* Search */
+    .search-bar {
+      background: #f5f5f5;
+      padding: 12px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    body.dark-theme .search-bar {
+      background: #1a2b44;
+    }
+
+    .search-bar input {
+      width: 90%;
+      max-width: 600px;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+      font-size: 1rem;
+      background: #fff;
+      color: #000;
+    }
+
+    body.dark-theme .search-bar input {
+      border: 1px solid #555;
+      background: #2a3b54;
+      color: #fff;
+    }
+
+    /* Dashboard */
+    .dashboard {
+      margin: 20px;
+      background: #f9f9f9;
+      border-radius: 15px;
+      padding: 20px;
+      border: 2px solid #ddd;
+    }
+
+    body.dark-theme .dashboard {
+      background: #1a2b44;
+      border: 2px solid #555;
+    }
+
+    .dashboard h2 {
+      font-size: 1.5rem;
+    }
+
+    .dashboard .data-row {
+      margin-top: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-top: 1px solid #ccc;
+      padding: 10px 0;
+    }
+
+    body.dark-theme .dashboard .data-row {
+      border-top: 1px solid #555;
+    }
+
+    .data-row i {
+      color: #0074d9;
+    }
+
+    body.dark-theme .data-row i {
+      color: #3399ff;
+    }
+
+    /* Psycho ID Section */
+    .section-title {
+      font-size: 1.4rem;
+      margin: 20px;
+      font-weight: bold;
+    }
+
+    .cycle-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 15px;
+      padding: 0 20px;
+    }
+
+    .cycle-card {
+      border-radius: 12px;
+      padding: 15px;
+      font-size: 0.9rem;
+      cursor: pointer;
+      position: relative;
+      transition: all 0.3s ease;
+    }
+
+    .cycle-card.active {
+      background: #eee;
+      border: 1px solid #00cc00;
+      box-shadow: 0 0 8px rgba(0, 204, 0, 0.6);
+      opacity: 1;
+    }
+
+    body.dark-theme .cycle-card.active {
+      background: #2a3b54;
+      border: 1px solid #00cc00;
+      box-shadow: 0 0 8px rgba(0, 204, 0, 0.6);
+    }
+
+    .cycle-card.inactive {
+      background: rgba(238, 238, 238, 0.5);
+      border: 1px solid #ff3333;
+      box-shadow: 0 0 8px rgba(255, 51, 51, 0.6);
+      opacity: 0.6;
+    }
+
+    body.dark-theme .cycle-card.inactive {
+      background: rgba(42, 59, 84, 0.5);
+      border: 1px solid #ff3333;
+      box-shadow: 0 0 8px rgba(255, 51, 51, 0.6);
+      opacity: 0.6;
+    }
+
+    .cycle-card b {
+      display: block;
+      margin-bottom: 5px;
+    }
+
+    .unit-dropdown {
+      background: #f9f9f9;
+      border-radius: 8px;
+      padding: 10px;
+      margin-top: 10px;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+      display: none;
+    }
+
+    body.dark-theme .unit-dropdown {
+      background: #2a3b54;
+    }
+
+    .unit-dropdown.active {
+      display: block;
+    }
+
+    .unit-dropdown h4 {
+      margin: 10px 0;
+      font-size: 1rem;
+    }
+
+    .unit-item {
+      padding: 8px;
+      border-bottom: 1px solid #ccc;
+      cursor: pointer;
+    }
+
+    body.dark-theme .unit-item {
+      border-bottom: 1px solid #555;
+    }
+
+    .unit-item:last-child {
+      border-bottom: none;
+    }
+
+    .unit-item:hover {
+      background: #ddd;
+    }
+
+    body.dark-theme .unit-item:hover {
+      background: #3a4b64;
+    }
+
+    .cycle-toggle-btn {
+      display: block;
+      margin: 10px auto;
+      background: rgba(255, 255, 255, 0.2);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      color: #000;
+      padding: 5px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      text-align: center;
+      width: 40px;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    body.dark-theme .cycle-toggle-btn {
+      background: rgba(0, 0, 0, 0.2);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      color: #fff;
+    }
+
+    /* Market Section */
+    .market-section {
+      margin: 30px 20px;
+    }
+
+    .market-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 15px;
+      font-size: 0.9rem;
+    }
+
+    .market-card {
+      background: #f0f0f0;
+      padding: 10px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+
+    body.dark-theme .market-card {
+      background: #2a3b54;
+    }
+
+    .market-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 10px;
+    }
+
+    .btn-small {
+      font-size: 0.8rem;
+      background: #0074d9;
+      color: white;
+      border: none;
+      padding: 5px 10px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    body.dark-theme .btn-small {
+      background: #3399ff;
+    }
+
+    /* Theme Toggle Button */
+    .theme-toggle {
+      text-align: center;
+      margin: 20px;
+    }
+
+    .theme-toggle button {
+      font-size: 1rem;
+      background: #0074d9;
+      color: white;
+      border: none;
+      padding: 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      width: 40px;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    body.dark-theme .theme-toggle button {
+      background: #3399ff;
+    }
+
+    /* Popup */
+    .popup {
+      display: none;
+      position: fixed;
+      bottom: -100%;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 90%;
+      max-width: 400px;
+      max-height: 70vh;
+      background: rgba(200, 200, 200, 0.3);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: #000;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      z-index: 1000;
+      overflow-y: auto;
+      transition: bottom 0.3s ease;
+    }
+
+    .popup.active {
+      display: block;
+      bottom: 70px; /* Above bottom nav */
+    }
+
+    body.dark-theme .popup {
+      background: rgba(50, 50, 50, 0.3);
+      color: #fff;
+    }
+
+    .popup-close {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      cursor: pointer;
+      font-size: 1.2rem;
+      color: #000;
+    }
+
+    body.dark-theme .popup-close {
+      color: #fff;
+    }
+
+    .popup-overlay {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 999;
+    }
+
+    .popup-overlay.active {
+      display: block;
+    }
+
+    .popup-content {
+      margin-bottom: 10px;
+    }
+
+    .popup-content i {
+      margin-right: 8px;
+    }
+.popup-ticker {
+  background: #f5f5f5;
+  overflow: hidden;
+  white-space: nowrap;
+  padding: 10px;
+}
+
+.popup-ticker-inner {
+  display: inline-block;
+  white-space: nowrap;
+  animation: ticker-scroll s linear infinite;
+}
+
+.crypto-item {
+  display: inline-flex;
+  align-items: center;
+  font-size: 14px;
+  gap: 6px;
+  margin-right: 25px;
+}
+
+.crypto-logo {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+.crypto-price {
+  font-weight: bold;
+  font-size: 14px;
+}
+
+.price-up {
+  color: green;
+}
+
+.price-down {
+  color: red;
+}
+
+    /* Bottom Navigation Bar */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+      padding: 10px 0;
+      border-top: 1px solid rgba(0, 0, 0, 0.2);
+      z-index: 1000;
+    }
+
+    body.dark-theme .bottom-nav {
+      background: rgba(0, 51, 102, 0.9);
+      border-top: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .bottom-nav button {
+      background: none;
+      border: none;
+      font-size: 1.5rem;
+      color: #000;
+      cursor: pointer;
+      padding: 10px;
+      transition: color 0.3s, transform 0.2s;
+    }
+
+    body.dark-theme .bottom-nav button {
+      color: #fff;
+    }
+
+    .bottom-nav button:hover {
+      color: #0074d9;
+      transform: scale(1.1);
+    }
+
+    body.dark-theme .bottom-nav button:hover {
+      color: #3399ff;
+    }
+
+    /* Pop-up Specific Styles */
+    .news-list, .discover-list {
+      list-style: none;
+      padding: 0;
+    }
+
+    .news-list li, .discover-list li {
+      padding: 10px;
+      border-bottom: 1px solid #ccc;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+    }
+
+    body.dark-theme .news-list li, body.dark-theme .discover-list li {
+      border-bottom: 1px solid #555;
+    }
+
+    .news-list li:last-child, .discover-list li:last-child {
+      border-bottom: none;
+    }
+
+    .news-list li:hover, .discover-list li:hover {
+      background: #ddd;
+    }
+
+    body.dark-theme .news-list li:hover, body.dark-theme .discover-list li:hover {
+      background: #3a4b64;
+    }
+
+    .wallet-info {
+      font-size: 0.9rem;
+    }
+
+    .wallet-info .data-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 8px 0;
+      border-bottom: 1px solid #ccc;
+    }
+
+    body.dark-theme .wallet-info .data-row {
+      border-bottom: 1px solid #555;
+    }
+
+    .wallet-info .data-row:last-child {
+      border-bottom: none;
+    }
+
+    .wallet-buttons {
+      display: flex;
+      gap: 10px;
+      margin: 10px 0;
+    }
+
+    .wallet-buttons button {
+      flex: 1;
+      padding: 10px;
+      border: none;
+      border-radius: 8px;
+      background: #0074d9;
+      color: white;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+
+    body.dark-theme .wallet-buttons button {
+      background: #3399ff;
+    }
+
+    .wallet-input {
+      margin-top: 10px;
+    }
+
+    .wallet-input input {
+      width: 100%;
+      padding: 8px;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+      background: #fff;
+      color: #000;
+      font-size: 0.9rem;
+    }
+
+    body.dark-theme .wallet-input input {
+      border: 1px solid #555;
+      background: #2a3b54;
+      color: #fff;
+    }
+
+    .chat-container {
+      max-height: 300px;
+      overflow-y: auto;
+      margin-bottom: 10px;
+    }
+
+    .chat-message {
+      padding: 8px;
+      border-bottom: 1px solid #ccc;
+      font-size: 0.9rem;
+    }
+
+    body.dark-theme .chat-message {
+      border-bottom: 1px solid #555;
+    }
+
+    .chat-message:last-child {
+      border-bottom: none;
+    }
+
+    .chat-input {
+      display: flex;
+      gap: 10px;
+    }
+
+    .chat-input input {
+      flex: 1;
+      padding: 8px;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+      background: #fff;
+      color: #000;
+      font-size: 0.9rem;
+    }
+
+    body.dark-theme .chat-input input {
+      border: 1px solid #555;
+      background: #2a3b54;
+      color: #fff;
+    }
+
+    .chat-input button {
+      padding: 8px 12px;
+      border: none;
+      border-radius: 8px;
+      background: #0074d9;
+      color: white;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+
+    body.dark-theme .chat-input button {
+      background: #3399ff;
+    }
+
+    /* Popup Crypto Ticker */
+    .popup-ticker {
+      background: #001f3f;
+      color: white;
+      padding: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      box-sizing: border-box;
+      margin-bottom: 10px;
+      font-size: 0.8rem;
+      border-radius: 8px;
+    }
+
+    body.dark-theme .popup-ticker {
+      background: #003366;
+    }
+
+    .popup-ticker span {
+      display: inline-block;
+      padding-left: 100%;
+      animation: scroll 25s linear infinite;
+    }
+
+    /* Footer */
+    footer {
+      text-align: center;
+      padding: 20px 10px;
+      background: #111;
+      color: white;
+    }
+
+    body.dark-theme footer {
+      background: #001a33;
+    }
+
+    .footer-icons {
+      margin-bottom: 10px;
+    }
+
+    .footer-icons i {
+      margin: 0 10px;
+      color: white;
+    }
+
+    .footer-text {
+      font-size: 0.85rem;
+    }
+
+    .price-up {
+      color: #00cc00 !important;
+    }
+
+    .price-down {
+      color: #ff3333 !important;
+    }
+    #join-popup input {
+      width: 100%;
+      margin-bottom: 10px;
+      padding: 8px;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+    }
+
+    #join-popup button {
+      width: 100%;
+      padding: 10px;
+      background: #0074d9;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+.price-up::after {
+  content: " ▲";
+  color: green;
+  font-size: 12px;
+  animation: riseBlink 1s infinite alternate;
+}
+
+.price-down::after {
+  content: " ▼";
+  color: red;
+  font-size: 12px;
+  animation: fallBlink 1s infinite alternate;
+}
+
+@keyframes riseBlink {
+  from { opacity: 1; transform: translateY(0); }
+  to   { opacity: 0.5; transform: translateY(-2px); }
+}
+
+@keyframes fallBlink {
+  from { opacity: 1; transform: translateY(0); }
+  to   { opacity: 0.5; transform: translateY(2px); }
+}
+.data-row {
+  padding: 10px;
+  font-family: sans-serif;
+}
+
+.label-row {
+  font-size: 16px;
+
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+
+
+.price-row {
+  margin-top: 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  /* or use center if you want centered text */
+  gap: 6px;
+  font-size: 14px;
+}
+.price-row {
+  margin-top: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.price {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 14px;
+}
+
+.green-underline {
+  text-decoration-color: green;
+}
+
+.red-underline {
+  text-decoration-color: red;
+}
+
+.cx-option {
+  font-size: 13px;
+  color: #fff;
+  padding: 4px 6px;
+  border-bottom: 1px solid rgba(255,255,255,0.1);
+  transition: background 0.2s;
+}
+.cx-option:last-child {
+  border-bottom: none;
+}
+.cx-option:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+}
+#cx-price-box.glow-green {
+  color: #00ff99 !important;
+  text-shadow: 0 0 8px #00ff99;
+}
+#cx-price-box.glow-red {
+  color: #ff4444 !important;
+  text-shadow: 0 0 8px #ff4444;
+}
+#installBtn {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  background: #003366;
+  color: white;
+  padding: 10px 15px;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  z-index: 1000;
+}
+
+  </style>
+</head>
+<body>
+  <!-- Top Nav -->
+  <div class="top-nav">
+    <div style="display: flex; align-items: center; gap: 10px;">
+  <img src="https://raw.githubusercontent.com/rec-link-io/BC.Plus/9f4ec6ff9116d5d4e44e56e214a8c9c722e3dab9/assets/cxlogo.png" alt="CycleX Logo" style="height: 38px;" />
+
+  <div id="cx-price-wrapper" style="position: relative;">
+    <div id="cx-price-box" style="padding: 2px 8px; border-radius: 8px; font-size: 13px; color: white; background: rgba(0,0,0,0.2); backdrop-filter: blur(4px); cursor: pointer;">
+      <span id="cx-price">1 CX = $ --.--</span>
+    </div>
+
+    <!-- Dropdown -->
+    <div id="cx-dropdown" style="position: absolute; top: 110%; left: 0; display: none; padding: 8px 10px; background: rgba(0,20,50,0.8); backdrop-filter: blur(8px); border-radius: 8px; z-index: 999;">
+      <div class="cx-option" data-coin="xrp">XRP</div>
+      <div class="cx-option" data-coin="apecoin">APE</div>
+      <div class="cx-option" data-coin="solana">SOL</div>
+      <div class="cx-option" data-coin="the-open-network">TON</div>
+      <div class="cx-option" data-coin="usd">USD</div>
+    </div>
+  </div>
+</div>
+
+
+
+    <div class="top-nav-right">
+      <span id="join-now" style="cursor:pointer;"><i class="fas fa-plus-circle"></i> Join</span>
+      <i class="fas fa-bars nav-toggle" id="nav-toggle"></i>
+    </div>
+  </div>
+  <div class="popup-overlay" id="join-popup-overlay"></div>
+  <div class="popup" id="join-popup">
+    <i class="fas fa-times popup-close" id="join-popup-close"></i>
+    <div class="popup-content">
+      <h3><i class="fas fa-user-plus"></i> Join CX Contribution</h3>
+      <input type="text" id="join-username" placeholder="Username"> 
+      <input type="email" id="join-email" placeholder="Email">
+      <input type="text" id="join-wallet" placeholder="Wallet Address">
+      <button onclick="submitJoinForm()">Submit</button>
+    </div>
+  </div>
+
+
+  <!-- Navigation Popup -->
+  <div class="nav-popup" id="nav-popup">
+    <i class="fas fa-times nav-popup-close" id="nav-popup-close"></i>
+    <ul>
+      <li><a href="#about"><i class="fas fa-info-circle"></i> About</a></li>
+      <li><a href="#faq"><i class="fas fa-question-circle"></i> FAQ</a></li>
+      <li><a href="#services"><i class="fas fa-cogs"></i> Services</a></li>
+      <li><a href="#contact"><i class="fas fa-envelope"></i> Contact</a></li>
+    </ul>
+  </div>
+
+  <!-- Scrolling Ticker -->
+   <div class="crypto-ticker">
+    <span id="crypto-ticker-text">Loading prices...</span>
+  </div>
+
+  <!-- Search -->
+  <div class="search-bar">
+    <input type="text" id="search-input" placeholder="Search by Unit ID, or Crypto (e.g., A1/BTC)" />
+  </div>
+
+  <!-- Dashboard -->
+  <div class="dashboard">
+    <h2>CX Dashboard</h2>
+   <div class="data-row">
+
+    <i class="fas fa-coins"></i>
+    <span>DAILY CONTRIBUTION PRICE</span>
+  <div class="price-row">
+  <b class="price green-underline">$0.2</b>
+  <b class="price red-underline">$0.5</b>
+  <b class="price red-underline">$1</b>
+  <b class="price red-underline">$1.5</b>
+</div>
+</div>
+
+    <div class="data-row"><i class="fas fa-layer-group"></i> TOTAL UNITS <b>40</b></div>
+    <div class="data-row"><i class="fas fa-sync"></i> ONGOING UNITS <b>1</b></div>
+    <div class="data-row"><i class="fas fa-check-circle"></i> COMPLETED UNITS <b>39</b></div>
+  </div>
+
+  <!-- cycle Section -->
+  <div class="section-title">Cycles Data</div>
+  <div class="cycle-grid" id="cycle-grid">
+    <!-- Cycle A will be populated here -->
+  </div>
+  <button class="cycle-toggle-btn" id="cycle-toggle-btn"><i class="fas fa-chevron-down"></i></button>
+
+  <!-- Market Section -->
+  <div class="market-section">
+    <div class="section-title">Life Market's</div>
+    <div class="market-list" id="market-list">
+      <div class="market-card">Loading...</div>
+    </div>
+    <div class="market-nav">
+      <button class="btn-small" onclick="window.location.href='https://www.coingecko.com'">View More</button>
+<div>
+        <button class="btn-small" id="prev-page">&lt;</button>
+        <button class="btn-small" id="next-page">&gt;</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Theme Toggle -->
+  <div class="theme-toggle">
+    <button id="theme-toggle-btn"><i class="fas fa-sun"></i></button>
+  </div>
+
+  <!-- Bottom Navigation Bar -->
+  <div class="bottom-nav">
+    <button id="news-btn"><i class="fas fa-newspaper"></i></button>
+    <button id="wallet-btn"><i class="fas fa-wallet"></i></button>
+    <button id="discover-btn"><i class="fas fa-compass"></i></button>
+    <button id="chart-btn"><i class="fa-solid fa-bullhorn fa-beat"></i></button>
+  </div>
+
+  <!-- Popup Overlay -->
+  <div class="popup-overlay" id="popup-overlay"></div>
+  <!-- Popup -->
+  <div class="popup" id="popup">
+    <i class="fas fa-times popup-close" id="popup-close"></i>
+    <div class="crypto-ticker">
+  <span id="popup-ticker-text">CX Loading prices...</span>
+</div>
+    <div class="popup-content" id="popup-content"></div>
+  </div>
+
+  <!-- Footer -->
+  <footer>
+    <div class="footer-icons">
+      <i class="fab fa-facebook-f"></i>
+      <i class="fab fa-instagram"></i>
+      <i class="fab fa-discord"></i>
+      <i class="fas fa-chart-line"></i>
+    </div>
+    <div class="footer-text">
+      © 2025 CircleX. All rights reserved.
+    </div>
+  </footer>
+<!-- Add this inside the body -->
+
+<button id="installBtn" style="display:none;">Install CycleX</button>
+
+  <!-- Firebase SDK -->
+  <script type="module">
+   import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
+import { getDatabase, ref, push, onValue, update, query, orderByChild, limitToLast } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
+
+// Open Join Popup
+document.getElementById("join-now")?.addEventListener("click", () => {
+  const joinPopup = document.getElementById("join-popup");
+  const joinOverlay = document.getElementById("join-popup-overlay");
+  if (joinPopup && joinOverlay) {
+    joinPopup.classList.add("active");
+    joinOverlay.classList.add("active");
+  } else {
+    console.error("Join popup elements not found.");
+    alert("Error: Join popup elements not found.");
+  }
+});
+
+// Close Join Popup
+document.getElementById("join-popup-close")?.addEventListener("click", () => {
+  const joinPopup = document.getElementById("join-popup");
+  const joinOverlay = document.getElementById("join-popup-overlay");
+  if (joinPopup && joinOverlay) {
+    joinPopup.classList.remove("active");
+    joinOverlay.classList.remove("active");
+  }
+});
+
+document.getElementById("join-popup-overlay")?.addEventListener("click", () => {
+  const joinPopup = document.getElementById("join-popup");
+  const joinOverlay = document.getElementById("join-popup-overlay");
+  if (joinPopup && joinOverlay) {
+    joinPopup.classList.remove("active");
+    joinOverlay.classList.remove("active");
+  }
+});
+
+// WhatsApp redirect with data
+function submitJoinForm() {
+  const usernameInput = document.getElementById("join-username");
+  const emailInput = document.getElementById("join-email");
+  const walletInput = document.getElementById("join-wallet");
+  if (!usernameInput || !emailInput || !walletInput) {
+    alert("Form elements not found.");
+    return;
+  }
+  const username = usernameInput.value.trim();
+  const email = emailInput.value.trim();
+  const wallet = walletInput.value.trim();
+
+  if (!username || !email || !wallet) {
+    alert("Please fill in all fields.");
+    return;
+  }
+
+  const message = encodeURIComponent(`I want to join CX Contribution.\nUsername: ${username}\nEmail: ${email}\nWallet Address: ${wallet}`);
+  const url = `https://wa.me/2347078997674?text=${message}`;
+  window.open(url, "_blank");
+}
+
+// Fetch crypto prices with retry
+async function fetchWithRetry(url, retries = 3, delay = 1000) {
+  for (let i = 0; i < retries; i++) {
+    try {
+      const res = await fetch(url);
+      if (res.status === 429) {
+        console.warn(`Rate limit hit, retrying after ${delay}ms...`);
+        await new Promise(resolve => setTimeout(resolve, delay));
+        delay *= 2;
+        continue;
+      }
+      return res;
+    } catch (error) {
+      if (i === retries - 1) throw error;
+      console.warn(`Fetch attempt ${i + 1} failed, retrying after ${delay}ms...`);
+      await new Promise(resolve => setTimeout(resolve, delay));
+      delay *= 2;
+    }
+  }
+  throw new Error("Max retries reached");
+}
+
+// Fetch crypto ticker
+async function fetchTicker() {
+  const el = document.getElementById("crypto-ticker-text");
+  if (!el) {
+    console.error("Element with ID 'crypto-ticker-text' not found.");
+    return;
+  }
+  try {
+    const res = await fetchWithRetry("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=20&page=1&sparkline=true");
+    if (!res.ok) throw new Error(`HTTP error ${res.status}`);
+    const data = await res.json();
+    if (!Array.isArray(data)) throw new Error("Invalid ticker data");
+
+    const html = data.map(c => {
+      const change = c.price_change_percentage_24h;
+      const className = change > 0 ? 'price-up' : change < 0 ? 'price-down' : '';
+      return `
+        <span class="${className}" style="display:inline-flex;align-items:center;gap:4px;margin-right:20px;">
+          <img src="${c.image}" alt="${c.symbol}" style="width:16px;height:16px;border-radius:50%;" />
+          ${c.symbol.toUpperCase()}: $${c.current_price}
+        </span>`;
+    }).join("");
+    el.innerHTML = `<div class="ticker-inner">${html}</div>`;
+  } catch (e) {
+    console.error("Error fetching ticker:", e.message);
+    el.innerText = "Failed to load prices.";
+  }
+}
+
+fetchTicker();
+setInterval(fetchTicker, 60000);
+
+// Firebase Configuration
+const firebaseConfig = {
+  apiKey: "AIzaSyDh2RTAaezQ-XpoS7ZdjAQAKkwwelm41Qo",
+  authDomain: "bcplus-248f5.firebaseapp.com",
+  databaseURL: "https://bcplus-248f5-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "bcplus-248f5",
+  storageBucket: "bcplus-248f5.firebasestorage.app",
+  messagingSenderId: "1051933304496",
+  appId: "1:1051933304496:web:318f2ac7c5e3452fdefd75"
+};
+
+// Initialize Firebase
+let database = null;
+let isFirebaseInitialized = false;
+try {
+  if (firebaseConfig.apiKey && firebaseConfig.apiKey !== "YOUR_API_KEY") {
+    const app = initializeApp(firebaseConfig);
+    database = getDatabase(app);
+    isFirebaseInitialized = true;
+  } else {
+    console.warn("Firebase API key is missing or invalid.");
+    document.getElementById("chat-container")?.insertAdjacentHTML("beforebegin", '<p style="color: red;">Chat unavailable: Firebase not configured.</p>');
+  }
+} catch (error) {
+  console.warn("Firebase initialization failed:", error.message);
+  document.getElementById("chat-container")?.insertAdjacentHTML("beforebegin", '<p style="color: red;">Chat unavailable: Failed to connect to Firebase.</p>');
+}
+
+// Mock data
+let mockMessages = JSON.parse(localStorage.getItem("mockMessages")) || [];
+const walletData = {
+  User1: { balance: 100.50, lastTransaction: { amount: 10, type: "Sent", date: "2025-08-01" } },
+  User2: { balance: 50.25, lastTransaction: { amount: 5, type: "Received", date: "2025-08-02" } }
+};
+
+// Bad Word Filter
+const badWords = ['bad', 'rude', 'inappropriate'];
+function filterBadWords(text) {
+  let filtered = text;
+  badWords.forEach(word => {
+    const regex = new RegExp(`\\b${word}\\b`, 'gi');
+    filtered = filtered.replace(regex, '***');
+  });
+  return filtered;
+}
+
+// Post transaction to chat
+function postTransactionToChat(message, userId = "System") {
+  const timestamp = Date.now();
+  const filteredMessage = filterBadWords(message);
+  if (isFirebaseInitialized) {
+    try {
+      push(ref(database, "messages"), {
+        user: userId,
+        text: filteredMessage,
+        timestamp: timestamp
+      });
+    } catch (error) {
+      console.error("Error posting transaction to Firebase chat:", error.message);
+    }
+  } else {
+    mockMessages.push({ user: userId, text: filteredMessage, timestamp: timestamp });
+    localStorage.setItem("mockMessages", JSON.stringify(mockMessages));
+    loadChatMessages();
+  }
+}
+
+// Sample cycle and unit data
+const cycles = [
+  {
+    id: "A",
+    price: 0.1,
+    members: 3,
+    totalUnits: 10,
+    ongoingUnits: 1,
+    endedUnits: 9,
+    units: [
+      { id: "A1", members: 3, active: 3, inactive: 0, startDate: "2025-08-01", endDate: "2025-08-04", received: [], notReceived: ["User1", "User2", "User3"], status: "ongoing" },
+      { id: "A2", members: 0, active: 0, inactive: 0, startDate: "2025-07-01", endDate: "2025-07-31", received: [], notReceived: [], status: "completed" },
+      { id: "A3", members: 0, active: 0, inactive: 0, startDate: "2025-06-01", endDate: "2025-06-30", received: [], notReceived: [], status: "completed" },
+      { id: "A4", members: 0, active: 0, inactive: 0, startDate: "2025-05-01", endDate: "2025-05-31", received: [], notReceived: [], status: "completed" },
+      { id: "A5", members: 0, active: 0, inactive: 0, startDate: "2025-04-01", endDate: "2025-04-30", received: [], notReceived: [], status: "completed" },
+      { id: "A6", members: 0, active: 0, inactive: 0, startDate: "2025-03-01", endDate: "2025-03-31", received: [], notReceived: [], status: "completed" },
+      { id: "A7", members: 0, active: 0, inactive: 0, startDate: "2025-02-01", endDate: "2025-02-28", received: [], notReceived: [], status: "completed" },
+      { id: "A8", members: 0, active: 0, inactive: 0, startDate: "2025-01-01", endDate: "2025-01-31", received: [], notReceived: [], status: "completed" },
+      { id: "A9", members: 0, active: 0, inactive: 0, startDate: "2024-12-01", endDate: "2024-12-31", received: [], notReceived: [], status: "completed" },
+      { id: "A10", members: 0, active: 0, inactive: 0, startDate: "2024-11-01", endDate: "2024-11-30", received: [], notReceived: [], status: "completed" }
+    ]
+  },
+  {
+    id: "B",
+    price: 0.5,
+    members: 0,
+    totalUnits: 10,
+    ongoingUnits: 0,
+    endedUnits: 10,
+    units: Array(10).fill().map((_, i) => ({
+      id: `B${i+1}`,
+      members: 0,
+      active: 0,
+      inactive: 0,
+      startDate: `2025-0${7-i}-01`,
+      endDate: `2025-0${7-i}-30`,
+      received: [],
+      notReceived: [],
+      status: "completed"
+    }))
+  },
+  {
+    id: "C",
+    price: 1.0,
+    members: 0,
+    totalUnits: 10,
+    ongoingUnits: 0,
+    endedUnits: 10,
+    units: Array(10).fill().map((_, i) => ({
+      id: `C${i+1}`,
+      members: 0,
+      active: 0,
+      inactive: 0,
+      startDate: `2025-0${7-i}-01`,
+      endDate: `2025-0${7-i}-30`,
+      received: [],
+      notReceived: [],
+      status: "completed"
+    }))
+  },
+  {
+    id: "D",
+    price: 1.5,
+    members: 0,
+    totalUnits: 10,
+    ongoingUnits: 0,
+    endedUnits: 10,
+    units: Array(10).fill().map((_, i) => ({
+      id: `D${i+1}`,
+      members: 0,
+      active: 0,
+      inactive: 0,
+      startDate: `2025-0${7-i}-01`,
+      endDate: `2025-0${7-i}-30`,
+      received: [],
+      notReceived: [],
+      status: "completed"
+    }))
+  }
+];
+
+let previousPrices = {};
+let currentPage = 1;
+const perPage = 12;
+let searchTimeout = null;
+const searchCache = new Map();
+let cyclesShown = false;
+let currentPopup = null;
+
+async function fetchMarkets(page = 1) {
+  const list = document.getElementById("market-list");
+  const ticker = document.getElementById("crypto-ticker-text");
+  if (!list || !ticker) {
+    console.error("Market list or ticker elements not found.");
+    return;
+  }
+  list.innerHTML = "";
+  ticker.innerHTML = "Loading market prices...";
+
+  try {
+    const res = await fetchWithRetry(`https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=${perPage}&page=${page}&sparkline=true`);
+    if (!res.ok) throw new Error(`HTTP error ${res.status}`);
+    const data = await res.json();
+    if (!Array.isArray(data)) throw new Error("Invalid market data");
+
+    data.forEach(coin => {
+      const div = document.createElement("div");
+      div.className = "market-card";
+      const priceChange = previousPrices[coin.id] !== undefined ? coin.current_price - previousPrices[coin.id] : 0;
+      const priceClass = priceChange > 0 ? 'price-up' : priceChange < 0 ? 'price-down' : '';
+      div.innerHTML = `
+        <img src="${coin.image}" alt="${coin.symbol}" style="width:20px;height:20px;border-radius:50%;vertical-align:middle;margin-right:5px;">
+        <b>${coin.name}</b><br>
+        <span class="${priceClass}">$${coin.current_price.toFixed(4)} ${priceChange > 0 ? '▲' : priceChange < 0 ? '▼' : ''}</span>
+      `;
+      list.appendChild(div);
+      previousPrices[coin.id] = coin.current_price;
+    });
+
+    const tickerItems = data.map(c => {
+      const priceClass = previousPrices[c.id] !== undefined ? (c.current_price > previousPrices[c.id] ? 'price-up' : c.current_price < previousPrices[c.id] ? 'price-down' : '') : '';
+      return `
+        <span style="display:inline-flex;align-items:center;margin-right:20px;" class="${priceClass}">
+          <img src="${c.image}" alt="${c.symbol}" style="width:16px;height:16px;border-radius:50%;margin-right:4px;">
+          ${c.symbol.toUpperCase()}: $${c.current_price.toFixed(2)} ${c.current_price > previousPrices[c.id] ? '▲' : c.current_price < previousPrices[c.id] ? '▼' : ''}
+        </span>`;
+    }).join("");
+    ticker.innerHTML = tickerItems;
+  } catch (error) {
+    console.error("Error fetching market data:", error.message);
+    ticker.innerHTML = "Error loading market prices...";
+  }
+}
+
+async function fetchPopupTicker() {
+  const ticker = document.getElementById("popup-ticker-text");
+  if (!ticker) {
+    console.error("Element with ID 'popup-ticker-text' not found.");
+    return;
+  }
+  ticker.innerHTML = "Loading crypto prices...";
+
+  try {
+    const res = await fetchWithRetry(`https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=50&page=1`);
+    if (!res.ok) throw new Error(`HTTP error ${res.status}`);
+    const data = await res.json();
+    if (!Array.isArray(data)) throw new Error("Invalid ticker data");
+
+    const tickerItems = data.map(c => {
+      const priceClass = previousPrices[c.id] !== undefined ? (c.current_price > previousPrices[c.id] ? 'price-up' : c.current_price < previousPrices[c.id] ? 'price-down' : '') : '';
+      return `
+        <div class="crypto-item ${priceClass}">
+          <img src="${c.image}" alt="${c.symbol}" style="width:16px;height:16px;border-radius:50%;" />
+          ${c.symbol.toUpperCase()}: $${c.current_price.toFixed(2)}
+        </div>
+      `;
+    });
+    ticker.innerHTML = tickerItems.join("  ");
+    data.forEach(c => previousPrices[c.id] = c.current_price);
+  } catch (error) {
+    console.error("Error fetching popup ticker:", error.message);
+    ticker.innerHTML = "Error loading crypto prices...";
+  }
+}
+
+function showPopup(content, type) {
+  const popup = document.getElementById("popup");
+  const popupContent = document.getElementById("popup-content");
+  const popupOverlay = document.getElementById("popup-overlay");
+  if (!popup || !popupContent || !popupOverlay) {
+    console.error("Popup elements not found.");
+    alert("Error: Popup elements not found.");
+    return;
+  }
+  popupContent.innerHTML = content;
+  popup.classList.add("active");
+  popupOverlay.classList.add("active");
+  currentPopup = type;
+  fetchPopupTicker();
+}
+
+function closePopup() {
+  const popup = document.getElementById("popup");
+  const popupOverlay = document.getElementById("popup-overlay");
+  if (popup && popupOverlay) {
+    popup.classList.remove("active");
+    popupOverlay.classList.remove("active");
+    currentPopup = null;
+  }
+}
+
+function showUnitPopup(unit) {
+  const content = `
+    <i class="fas fa-layer-group"></i>
+    <b>Unit ID: ${unit.id}</b><br>
+    Members: ${unit.members}<br>
+    Active: ${unit.active}<br>
+    Inactive: ${unit.inactive}<br>
+    Start Date: ${unit.startDate}<br>
+    End Date: ${unit.endDate}<br>
+    Received: ${unit.received.join(", ") || "None"}<br>
+    Not Received: ${unit.notReceived.join(", ") || "None"}
+  `;
+  showPopup(content, "unit");
+}
+
+function showMarketPopup(coin) {
+  const priceClass = previousPrices[coin.id] !== undefined ? (coin.current_price > previousPrices[coin.id] ? 'price-up' : coin.current_price < previousPrices[coin.id] ? 'price-down' : '') : '';
+  const content = `
+    <i class="fas fa-coins"></i>
+    <b>${coin.name}</b> (${coin.symbol.toUpperCase()})<br>
+    Price: <span class="${priceClass}">$${coin.current_price}</span><br>
+    Market Cap: $${coin.market_cap.toLocaleString()}<br>
+    24h Volume: $${coin.total_volume.toLocaleString()}<br>
+    24h Change: ${coin.price_change_percentage_24h.toFixed(2)}%
+  `;
+  showPopup(content, "market");
+}
+
+function showNewsPopup() {
+  const content = `
+    <h3><i class="fas fa-newspaper"></i> Crypto News</h3>
+    <ul class="news-list">
+      <li onclick="window.open('https://www.coindesk.com', '_blank')"><i class="fas fa-globe"></i> CoinDesk</li>
+      <li onclick="window.open('https://cointelegraph.com', '_blank')"><i class="fas fa-globe"></i> CoinTelegraph</li>
+      <li onclick="window.open('https://www.theblock.co', '_blank')"><i class="fas fa-globe"></i> The Block</li>
+    </ul>
+  `;
+  showPopup(content, "news");
+}
+
+function showWalletPopup() {
+  const content = `
+    <h3><i class="fas fa-wallet"></i> Wallet</h3>
+    ${isFirebaseInitialized ? '' : '<p style="color: red;">Firebase not configured. Using mock data for transactions.</p>'}
+    <div class="wallet-info" id="wallet-info">
+      <div class="data-row">Balance: <b>$0.00</b></div>
+      <div class="data-row">Last Transaction: <b>None</b></div>
+    </div>
+    
+    <div class="wallet-input">
+      <input type="text" id="wallet-id-input" placeholder="Enter Membership ID (e.g., User1)" />
+    </div>
+    <div id="wallet-action-form"></div>
+  `;
+  showPopup(content, "wallet");
+  const walletInput = document.getElementById("wallet-id-input");
+  if (walletInput) {
+    walletInput.addEventListener("input", (e) => fetchWalletData(e.target.value.trim()));
+  } else {
+    console.error("Wallet ID input not found.");
+    alert("Error: Wallet ID input not found.");
+  }
+}
+
+function fetchWalletData(id) {
+  const walletInfo = document.getElementById("wallet-info");
+  if (!walletInfo) {
+    console.error("Element with ID 'wallet-info' not found.");
+    return;
+  }
+  if (!id) {
+    walletInfo.innerHTML = `
+      <div class="data-row">Balance: <b>$0.00</b></div>
+      <div class="data-row">Last Transaction: <b>None</b></div>
+    `;
+    return;
+  }
+  if (isFirebaseInitialized) {
+    try {
+      onValue(ref(database, `users/${id}`), (snapshot) => {
+        const data = snapshot.val();
+        walletInfo.innerHTML = data
+          ? `
+            <div class="data-row">Balance: <b>$${data.balance.toFixed(2)}</b></div>
+            <div class="data-row">Last Transaction: <b>${data.lastTransaction?.amount || 0} ${data.lastTransaction?.type || 'None'} on ${data.lastTransaction?.date || 'N/A'}</b></div>
+          `
+          : `
+            <div class="data-row">Balance: <b>$0.00</b></div>
+            <div class="data-row">Last Transaction: <b>User Not Found</b></div>
+          `;
+      }, { onlyOnce: true });
+    } catch (error) {
+      console.error("Error fetching wallet data from Firebase:", error.message);
+      walletInfo.innerHTML = `<div class="data-row">Error: Failed to fetch wallet data</div>`;
+    }
+  } else {
+    const data = walletData[id];
+    walletInfo.innerHTML = data
+      ? `
+        <div class="data-row">Balance: <b>$${data.balance.toFixed(2)}</b></div>
+        <div class="data-row">Last Transaction: <b>${data.lastTransaction.amount} ${data.lastTransaction.type} on ${data.lastTransaction.date}</b></div>
+      `
+      : `
+        <div class="data-row">Balance: <b>$0.00</b></div>
+        <div class="data-row">Last Transaction: <b>User Not Found</b></div>
+      `;
+  }
+}
+
+function sendFunds() {
+  const id = document.getElementById("wallet-id-input")?.value.trim();
+  const walletActionForm = document.getElementById("wallet-action-form");
+  if (!id || !walletActionForm) {
+    alert("Please enter your CX ID or form not found.");
+    return;
+  }
+  walletActionForm.innerHTML = `
+    <input type="text" id="send-to" placeholder="Receiver CX ID" />
+    <input type="number" id="send-amount" placeholder="Amount to send" min="0" step="0.01" />
+    <button onclick="confirmSend('${id}')">Confirm Send</button>
+  `;
+}
+
+function confirmSend(fromId) {
+  const toId = document.getElementById("send-to")?.value.trim();
+  const amount = parseFloat(document.getElementById("send-amount")?.value);
+  const walletActionForm = document.getElementById("wallet-action-form");
+  if (!toId || isNaN(amount) || amount <= 0 || !walletActionForm) {
+    alert("Please enter a valid receiver CX ID and amount.");
+    return;
+  }
+  if (isFirebaseInitialized) {
+    try {
+      const senderRef = ref(database, `users/${fromId}`);
+      const receiverRef = ref(database, `users/${toId}`);
+      onValue(senderRef, (senderSnap) => {
+        const senderData = senderSnap.val();
+        if (!senderData || senderData.balance < amount) {
+          alert("Insufficient balance or invalid sender ID.");
+          return;
+        }
+        onValue(receiverRef, (receiverSnap) => {
+          if (!receiverSnap.exists()) {
+            alert("Receiver CX ID not found.");
+            return;
+          }
+          const receiverData = receiverSnap.val();
+          update(senderRef, {
+            balance: senderData.balance - amount,
+            lastTransaction: {
+              amount,
+              type: "Sent",
+              date: new Date().toISOString().split("T")[0]
+            }
+          }).catch(error => {
+            console.error("Error updating sender data:", error.message);
+            alert("Error processing transaction.");
+          });
+          update(receiverRef, {
+            balance: receiverData.balance + amount,
+            lastTransaction: {
+              amount,
+              type: "Received",
+              date: new Date().toISOString().split("T")[0]
+            }
+          }).catch(error => {
+            console.error("Error updating receiver data:", error.message);
+            alert("Error processing transaction.");
+          });
+          postTransactionToChat(`${fromId} sent $${amount.toFixed(2)} CX to ${toId}`);
+          alert(`Successfully sent $${amount.toFixed(2)} CX to ${toId}`);
+          fetchWalletData(fromId);
+          walletActionForm.innerHTML = "";
+        }, { onlyOnce: true });
+      }, { onlyOnce: true });
+    } catch (error) {
+      console.error("Error in confirmSend:", error.message);
+      alert("Error processing transaction.");
+    }
+  } else {
+    const senderData = walletData[fromId];
+    const receiverData = walletData[toId];
+    if (!senderData || senderData.balance < amount) {
+      alert("Insufficient balance or invalid sender ID.");
+      return;
+    }
+    if (!receiverData) {
+      alert("Receiver CX ID not found.");
+      return;
+    }
+    walletData[fromId].balance -= amount;
+    walletData[fromId].lastTransaction = {
+      amount,
+      type: "Sent",
+      date: new Date().toISOString().split("T")[0]
+    };
+    walletData[toId].balance += amount;
+    walletData[toId].lastTransaction = {
+      amount,
+      type: "Received",
+      date: new Date().toISOString().split("T")[0]
+    };
+    postTransactionToChat(`${fromId} sent $${amount.toFixed(2)} CX to ${toId}`);
+    alert(`Successfully sent $${amount.toFixed(2)} CX to ${toId}`);
+    fetchWalletData(fromId);
+    walletActionForm.innerHTML = "";
+  }
+}
+
+function withdrawFunds() {
+  const walletActionForm = document.getElementById("wallet-action-form");
+  if (!walletActionForm) {
+    console.error("Element with ID 'wallet-action-form' not found.");
+    alert("Error: Wallet action form not found.");
+    return;
+  }
+  walletActionForm.innerHTML = `
+    <input type="number" id="withdraw-amount" placeholder="Amount to withdraw" min="0" step="0.01" />
+    <button onclick="confirmWithdraw()">Confirm Withdraw</button>
+  `;
+}
+
+function confirmWithdraw() {
+  const id = document.getElementById("wallet-id-input")?.value.trim();
+  const amount = parseFloat(document.getElementById("withdraw-amount")?.value);
+  const walletActionForm = document.getElementById("wallet-action-form");
+  if (!id || isNaN(amount) || amount <= 0 || !walletActionForm) {
+    alert("Please enter a valid amount and your CX ID.");
+    return;
+  }
+  if (isFirebaseInitialized) {
+    try {
+      const userRef = ref(database, `users/${id}`);
+      onValue(userRef, (snapshot) => {
+        const user = snapshot.val();
+        if (!user) {
+          alert("User not found.");
+          return;
+        }
+        if (user.balance < amount) {
+          alert("Insufficient balance.");
+          return;
+        }
+        update(userRef, {
+          balance: user.balance - amount,
+          lastTransaction: {
+            amount,
+            type: "Withdrawn",
+            date: new Date().toISOString().split("T")[0]
+          }
+        }).catch(error => {
+          console.error("Error updating user data:", error.message);
+          alert("Error processing withdrawal.");
+        });
+        postTransactionToChat(`${id} withdrew $${amount.toFixed(2)} CX`);
+        alert(`Successfully withdrew $${amount.toFixed(2)} CX to your address: ${user.address || 'no address saved'}`);
+        fetchWalletData(id);
+        walletActionForm.innerHTML = "";
+      }, { onlyOnce: true });
+    } catch (error) {
+      console.error("Error in confirmWithdraw:", error.message);
+      alert("Error processing withdrawal.");
+    }
+  } else {
+    const user = walletData[id];
+    if (!user) {
+      alert("User not found.");
+      return;
+    }
+    if (user.balance < amount) {
+      alert("Insufficient balance.");
+      return;
+    }
+    walletData[id].balance -= amount;
+    walletData[id].lastTransaction = {
+      amount,
+      type: "Withdrawn",
+      date: new Date().toISOString().split("T")[0]
+    };
+    postTransactionToChat(`${id} withdrew $${amount.toFixed(2)} CX`);
+    alert(`Successfully withdrew $${amount.toFixed(2)} CX to your address: no address saved`);
+    fetchWalletData(id);
+    walletActionForm.innerHTML = "";
+  }
+}
+
+function swapCurrency() {
+  const walletActionForm = document.getElementById("wallet-action-form");
+  if (!walletActionForm) {
+    console.error("Element with ID 'wallet-action-form' not found.");
+    alert("Error: Wallet action form not found.");
+    return;
+  }
+  walletActionForm.innerHTML = `
+    <input type="number" id="cx-amount" placeholder="Amount in CX" min="0" step="0.01" />
+    <select id="swap-coin">
+      <option value="tron">TRX</option>
+      <option value="ripple">XRP</option>
+      <option value="polygon">POL</option>
+    </select>
+    <button onclick="calculateSwap()">Calculate Swap</button>
+    <div id="swap-result" style="margin-top: 10px;"></div>
+  `;
+}
+
+async function calculateSwap() {
+  const amount = parseFloat(document.getElementById("cx-amount")?.value);
+  const coin = document.getElementById("swap-coin")?.value;
+  const swapResult = document.getElementById("swap-result");
+  if (!amount || !coin || !swapResult) {
+    alert("Please enter a valid amount and select a coin.");
+    return;
+  }
+  if (isNaN(amount) || amount <= 0) {
+    alert("Invalid amount.");
+    return;
+  }
+  try {
+    const res = await fetchWithRetry(`https://api.coingecko.com/api/v3/simple/price?ids=${coin}&vs_currencies=usd`);
+    if (!res.ok) throw new Error(`HTTP error ${res.status}`);
+    const data = await res.json();
+    if (!data[coin]) throw new Error(`Invalid coin ID: ${coin}`);
+    const rate = data[coin].usd;
+    const converted = (amount / rate).toFixed(4);
+    swapResult.innerText = `You get approximately ${converted} ${coin.toUpperCase()}`;
+  } catch (error) {
+    console.error("Swap error:", error.message);
+    swapResult.innerText = "Error fetching exchange rate.";
+  }
+}
+
+function showDiscoverPopup() {
+  const content = `
+    <h3><i class="fas fa-compass"></i> Discover Web3</h3>
+    <ul class="discover-list">
+      <li onclick="window.open('https://uniswap.org', '_blank')"><i class="fas fa-exchange-alt"></i> Uniswap</li>
+      <li onclick="window.open('https://opensea.io', '_blank')"><i class="fas fa-store"></i> OpenSea</li>
+      <li onclick="window.open('https://aave.com', '_blank')"><i class="fas fa-piggy-bank"></i> Aave</li>
+    </ul>
+  `;
+  showPopup(content, "discover");
+}
+function showChatPopup() {
+  const content = `
+    <h3><i class="fa-solid fa-bullhorn fa-beat"></i> CX Notification</h3>
+    ${isFirebaseInitialized ? '' : '<p style="color: red;">Firebase not configured. Using mock chat.</p>'}
+    <div class="chat-container" id="chat-container">loading...</div>`;
+    
+  showPopup(content, "chat");
+  loadChatMessages();
+  const chatInput = document.getElementById("chat-input");
+  const chatSendBtn = document.getElementById("chat-send-btn");
+  if (chatInput && chatSendBtn) {
+    chatInput.addEventListener("keypress", (e) => {
+      if (e.key === "Enter") sendChatMessage();
+    });
+  } }
+
+
+function sendChatMessage() {
+  const input = document.getElementById("chat-input");
+  const chatContainer = document.getElementById("chat-container");
+  if (!input || !chatContainer) {
+    console.error("Chat input or container not found.");
+    alert("Error: Chat input or container not found.");
+    return;
+  }
+
+  let message = input.value.trim();
+  if (!message) {
+    alert("Please enter a message.");
+    return;
+  }
+
+  message = filterBadWords(message);
+  const userId = "CX Info";
+  const timestamp = Date.now();
+
+  if (isFirebaseInitialized) {
+    try {
+      push(ref(database, "messages"), {
+        user: userId,
+        text: message,
+        timestamp
+      }).then(() => {
+        input.value = "";
+        alert("✅ Message sent by CX Info");
+      }).catch(error => {
+        console.error("Error sending message to Firebase:", error.message);
+        alert("Error sending message.");
+      });
+    } catch (error) {
+      console.error("Error in sendChatMessage:", error.message);
+      alert("Error sending message.");
+    }
+  } else {
+    mockMessages.push({ user: userId, text: message, timestamp });
+    localStorage.setItem("mockMessages", JSON.stringify(mockMessages));
+    input.value = "";
+    alert("✅ Message sent by CX Info (Mock Mode)");
+  }
+
+  loadChatMessages(); // Refresh after sending
+}
+
+
+function loadChatMessages() {
+  const chatContainer = document.getElementById("chat-container");
+  if (!chatContainer) {
+    console.error("Element with ID 'chat-container' not found.");
+    return;
+  }
+
+  chatContainer.innerHTML = "";
+
+  const formatTimestamp = (ts) => {
+    if (!ts || isNaN(ts)) return "🟢";
+    const dateObj = new Date(Number(ts));
+    const date = dateObj.toLocaleDateString();
+    const time = dateObj.toLocaleTimeString();
+    return `${date} ${time}`;
+  };
+
+  const renderMessage = ({ user, text, timestamp }) => {
+    const datetime = formatTimestamp(timestamp || Date.now());
+    const isAdmin = user === "CX Info";
+    const adminBadge = isAdmin ? ' <span style="color: green;">✅</span>' : '';
+    const messageDiv = document.createElement("div");
+    messageDiv.className = "chat-message";
+    messageDiv.innerHTML = `<b style="color:#ff8800;">${user || "CX Info"}</b>${adminBadge} <span style="font-size: 12px; color: #ccc;">(${datetime})</span>: ${text || ""}`;
+    chatContainer.appendChild(messageDiv);
+  };
+
+  if (isFirebaseInitialized) {
+    try {
+      onValue(query(ref(database, "messages"), orderByChild("timestamp"), limitToLast(50)), (snapshot) => {
+        chatContainer.innerHTML = "";
+        snapshot.forEach((child) => renderMessage(child.val()));
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+      }, (error) => {
+        console.error("Error loading Firebase messages:", error.message);
+        chatContainer.innerHTML = '<p style="color: red;">Error loading messages.</p>';
+      });
+    } catch (error) {
+      console.error("Error in loadChatMessages:", error.message);
+      chatContainer.innerHTML = '<p style="color: red;">Error loading messages.</p>';
+    }
+  } else {
+    mockMessages.forEach(renderMessage);
+    chatContainer.scrollTop = chatContainer.scrollHeight;
+  }
+}
+
+function toggleCycleDropdown(cycle, card) {
+  const existingDropdown = card.querySelector(".unit-dropdown");
+  if (existingDropdown) {
+    existingDropdown.classList.remove("active");
+    existingDropdown.remove();
+  } else {
+    document.querySelectorAll(".unit-dropdown").forEach(d => d.remove());
+    const dropdown = document.createElement("div");
+    dropdown.className = "unit-dropdown";
+    const ongoingUnits = cycle.units.filter(u => u.status === "ongoing");
+    const completedUnits = cycle.units.filter(u => u.status === "completed");
+    dropdown.innerHTML = `
+      <h4>Ongoing Units</h4>
+      ${ongoingUnits.length ? ongoingUnits.map(u => `<div class="unit-item" data-unit-id="${u.id}">Unit ${u.id}: ${u.active} Active, ${u.inactive} Inactive</div>`).join("") : "<p>No ongoing units</p>"}
+      <h4>Completed Units</h4>
+      ${completedUnits.length ? completedUnits.map(u => `<div class="unit-item" data-unit-id="${u.id}">Unit ${u.id}: ${u.active} Active, ${u.inactive} Inactive</div>`).join("") : "<p>No completed units</p>"}
+    `;
+    card.appendChild(dropdown);
+    dropdown.classList.add("active");
+    dropdown.querySelectorAll(".unit-item").forEach(item => {
+      item.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const unitId = item.dataset.unitId;
+        const unit = cycle.units.find(u => u.id === unitId);
+        if (unit) showUnitPopup(unit);
+      });
+    });
+  }
+}
+
+function populateCycleGrid(showAll = false) {
+  const grid = document.getElementById("cycle-grid");
+  if (!grid) {
+    console.error("Element with ID 'cycle-grid' not found.");
+    return;
+  }
+  grid.innerHTML = "";
+  const cyclesToShow = showAll ? cycles : [cycles[0]];
+  cyclesToShow.forEach(cycle => {
+    const card = document.createElement("div");
+    card.className = `cycle-card ${cycle.ongoingUnits > 0 ? 'active' : 'inactive'}`;
+    card.dataset.cycleId = cycle.id;
+    card.innerHTML = `
+      <b>Cycle ${cycle.id}</b>
+      Price: $${cycle.price}<br>
+      Members: ${cycle.members}<br>
+      Total Units: ${cycle.totalUnits}<br>
+      Ongoing Units: ${cycle.ongoingUnits}<br>
+      Ended Units: ${cycle.endedUnits}
+    `;
+    card.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!e.target.closest(".unit-item")) {
+        toggleCycleDropdown(cycle, card);
+      }
+    });
+    grid.appendChild(card);
+  });
+  cyclesShown = showAll;
+  const toggleBtn = document.getElementById("cycle-toggle-btn");
+  if (toggleBtn) {
+    toggleBtn.innerHTML = `<i class="fas ${showAll ? 'fa-chevron-up' : 'fa-chevron-down'}"></i>`;
+  }
+}
+
+function debounce(func, wait) {
+  let timeout;
+  return function (...args) {
+    clearTimeout(timeout);
+    timeout = setTimeout(() => func.apply(this, args), wait);
+  };
+}
+
+const searchCrypto = debounce(async (query) => {
+  if (!query) {
+    closePopup();
+    return;
+  }
+  query = query.toLowerCase();
+  const cycle = cycles.find(c => c.id.toLowerCase() === query);
+  if (cycle) {
+    const card = document.querySelector(`.cycle-card[data-cycle-id="${cycle.id}"]`);
+    if (card) {
+      toggleCycleDropdown(cycle, card);
+    } else {
+      populateCycleGrid(true);
+      const newCard = document.querySelector(`.cycle-card[data-cycle-id="${cycle.id}"]`);
+      if (newCard) toggleCycleDropdown(cycle, newCard);
+    }
+    return;
+  }
+  const unit = cycles.flatMap(c => c.units).find(u => u.id.toLowerCase() === query);
+  if (unit) {
+    showUnitPopup(unit);
+    return;
+  }
+  try {
+    if (!/^[a-z0-9-]+$/.test(query)) {
+      showPopup('<i class="fas fa-exclamation-circle"></i><br>Invalid search query. Please use a valid crypto ID or symbol (e.g., BTC).', "error");
+      return;
+    }
+    if (searchCache.has(query)) {
+      const cachedCoin = searchCache.get(query);
+      if (cachedCoin) {
+        showMarketPopup(cachedCoin);
+      } else {
+        showPopup('<i class="fas fa-exclamation-circle"></i><br>No cryptocurrency found for "' + query.toUpperCase() + '".', "error");
+      }
+      return;
+    }
+    const searchRes = await fetchWithRetry(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(query)}`);
+    if (!searchRes.ok) {
+      const errorText = await searchRes.text();
+      throw new Error(`Search API error ${searchRes.status}: ${errorText}`);
+    }
+    const searchData = await searchRes.json();
+    const coin = searchData.coins.find(c => c.symbol.toLowerCase() === query || c.id.toLowerCase() === query);
+    if (!coin) {
+      searchCache.set(query, null);
+      showPopup('<i class="fas fa-exclamation-circle"></i><br>No cryptocurrency found for "' + query.toUpperCase() + '".', "error");
+      return;
+    }
+    const res = await fetchWithRetry(`https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=${encodeURIComponent(coin.id)}&sparkline=false`);
+    if (!res.ok) {
+      const errorText = await res.text();
+      throw new Error(`Coin data API error ${res.status}: ${errorText}`);
+    }
+    const data = await res.json();
+    if (data.length > 0) {
+      searchCache.set(query, data[0]);
+      showMarketPopup(data[0]);
+    } else {
+      searchCache.set(query, null);
+      showPopup('<i class="fas fa-exclamation-circle"></i><br>No cryptocurrency data available for "' + query.toUpperCase() + '".', "error");
+    }
+  } catch (error) {
+    console.error("Error fetching crypto data:", error.message);
+    if (error.message.includes("429")) {
+      showPopup('<i class="fas fa-exclamation-circle"></i><br>Too many requests. Please try again later.', "error");
+    } else {
+      showPopup('<i class="fas fa-exclamation-circle"></i><br>Error fetching crypto data: ' + error.message, "error");
+    }
+  }
+}, 500);
+
+// Event Listeners
+document.getElementById("search-input")?.addEventListener("input", (e) => {
+  const query = e.target.value.trim().toLowerCase();
+  searchCrypto(query);
+});
+
+document.getElementById("cycle-grid")?.addEventListener("click", (e) => {
+  const card = e.target.closest(".cycle-card");
+  if (card && !e.target.closest(".unit-item")) {
+    const cycleId = card.dataset.cycleId;
+    const cycle = cycles.find(c => c.id === cycleId);
+    if (cycle) toggleCycleDropdown(cycle, card);
+  }
+});
+
+document.getElementById("cycle-toggle-btn")?.addEventListener("click", () => {
+  populateCycleGrid(!cyclesShown);
+});
+
+document.getElementById("prev-page")?.addEventListener("click", () => {
+  if (currentPage > 1) {
+    currentPage--;
+    fetchMarkets(currentPage);
+  }
+});
+
+document.getElementById("next-page")?.addEventListener("click", () => {
+  currentPage++;
+  fetchMarkets(currentPage);
+});
+
+// Load preferred theme or system preference
+window.addEventListener("DOMContentLoaded", () => {
+  const savedTheme = localStorage.getItem("theme");
+  const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+
+  if (savedTheme === "dark" || (!savedTheme && prefersDark)) {
+    document.body.classList.add("dark-theme");
+
+    // Set icon for dark mode
+    const themeBtn = document.getElementById("theme-toggle-btn");
+    if (themeBtn) {
+      themeBtn.innerHTML = `<i class="fas fa-sun"></i>`;
+    }
+
+    // Update browser bar color
+    const themeColor = document.querySelector('meta[name="theme-color"]');
+    if (themeColor) {
+      themeColor.setAttribute('content', '#003366');
+    }
+  }
+});
+
+document.getElementById("theme-toggle-btn")?.addEventListener("click", () => {
+  document.body.classList.toggle("dark-theme");
+  const isDark = document.body.classList.contains("dark-theme");
+
+  // Save user choice
+  localStorage.setItem("theme", isDark ? "dark" : "light");
+
+  // Update icon
+  const themeBtn = document.getElementById("theme-toggle-btn");
+  if (themeBtn) {
+    themeBtn.innerHTML = `<i class="fas ${isDark ? 'fa-sun' : 'fa-moon'}"></i>`;
+  }
+
+  // Update browser bar color
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  if (themeColor) {
+    themeColor.setAttribute('content', isDark ? '#003366' : '#ffffff');
+  }
+});
+
+document.getElementById("nav-toggle")?.addEventListener("click", () => {
+  const navPopup = document.getElementById("nav-popup");
+  if (navPopup) navPopup.classList.toggle("active");
+});
+
+document.getElementById("nav-popup-close")?.addEventListener("click", () => {
+  const navPopup = document.getElementById("nav-popup");
+  if (navPopup) navPopup.classList.remove("active");
+});
+
+document.getElementById("popup-close")?.addEventListener("click", closePopup);
+document.getElementById("popup-overlay")?.addEventListener("click", closePopup);
+document.getElementById("news-btn")?.addEventListener("click", showNewsPopup);
+document.getElementById("wallet-btn")?.addEventListener("click", showWalletPopup);
+document.getElementById("discover-btn")?.addEventListener("click", showDiscoverPopup);
+document.getElementById("chart-btn")?.addEventListener("click", showChatPopup);
+
+populateCycleGrid();
+fetchMarkets();
+setInterval(() => fetchMarkets(currentPage), 60000);
+setInterval(fetchPopupTicker, 60000);
+  </script>
+  
+  <script>
+function updateThemeColor() {
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  const isDark = document.body.classList.contains('dark'); // adjust based on how you set dark mode
+
+  if (themeColor) {
+    themeColor.setAttribute('content', isDark ? '#003366' : '#ffffff');
+  }
+}
+
+// Example: Toggle dark/light mode
+document.getElementById("themeToggleBtn").addEventListener("click", function () {
+  document.body.classList.toggle("dark");
+  updateThemeColor();
+});
+
+// Optional: Set initial theme on load
+window.addEventListener("DOMContentLoaded", updateThemeColor);
+
+  if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker
+      .register("/service-worker.js")
+      .then((reg) => console.log("Service Worker registered:", reg.scope))
+      .catch((err) => console.log("Service Worker registration failed:", err));
+  });
+}
+</script>
+
+<!-- Now your script goes below it -->
+<script>
+  function updateThemeColor() {
+    const themeColor = document.querySelector('meta[name="theme-color"]');
+    const isDark = document.body.classList.contains('dark');
+    if (themeColor) {
+      themeColor.setAttribute('content', isDark ? '#003366' : '#ffffff');
+    }
+  }
+
+  // Dark mode toggle
+  document.getElementById("themeToggleBtn").addEventListener("click", function () {
+    document.body.classList.toggle("dark");
+    updateThemeColor();
+    localStorage.setItem("theme", document.body.classList.contains("dark") ? "dark" : "light");
+  });
+
+  // Load preferred theme
+  window.addEventListener("DOMContentLoaded", () => {
+    if (localStorage.getItem("theme") === "dark") {
+      document.body.classList.add("dark");
+    }
+    updateThemeColor();
+  });
+
+  // Register service worker
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker
+        .register("/service-worker.js")
+        .then((reg) => console.log("Service Worker registered:", reg.scope))
+        .catch((err) => console.log("Service Worker registration failed:", err));
+    });
+  }
+
+  // Install button logic
+  let deferredPrompt;
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    document.getElementById("installBtn").style.display = "block";
+  });
+
+  document.getElementById("installBtn").addEventListener("click", () => {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      deferredPrompt.userChoice.then((choice) => {
+        if (choice.outcome === "accepted") {
+          console.log("User installed CycleX");
+        }
+        deferredPrompt = null;
+        document.getElementById("installBtn").style.display = "none";
+      });
+    }
+  });
+</script>
+
+<script>
+function priceDisplayCX() {
+  const priceEl = document.getElementById("cx-price");
+  const priceBox = document.getElementById("cx-price-box");
+  const dropdown = document.getElementById("cx-dropdown");
+  const wrapper = document.getElementById("cx-price-wrapper");
+
+  let previous = null;
+  let against = "usd";
+  const ids = ["tron", "xrp", "apecoin", "solana", "the-open-network"];
+  const fetchURL = `https://api.coingecko.com/api/v3/simple/price?ids=${ids.join(",")}&vs_currencies=usd`;
+
+  function formatSymbol(coin) {
+    switch (coin) {
+      case 'xrp': return 'XRP';
+      case 'apecoin': return 'APE';
+      case 'solana': return 'SOL';
+      case 'the-open-network': return 'TON';
+      case 'usd': return '$';
+      default: return coin.toUpperCase();
+    }
+  }
+
+  async function fetchAndUpdate() {
+    try {
+      const res = await fetch(fetchURL);
+      const data = await res.json();
+
+      const tronUSD = data.tron?.usd;
+      let current = 0;
+      let symbol = '$';
+
+      if (against === "usd") {
+        current = tronUSD;
+      } else {
+        const altUSD = data[against]?.usd;
+        if (!altUSD) return;
+        current = tronUSD / altUSD;
+        symbol = formatSymbol(against);
+      }
+
+      current = parseFloat(current).toFixed(4);
+
+      // Trend & animation
+      if (previous !== null) {
+        if (current > previous) {
+          priceBox.classList.add("glow-green");
+          priceBox.classList.remove("glow-red");
+        } else if (current < previous) {
+          priceBox.classList.add("glow-red");
+          priceBox.classList.remove("glow-green");
+        }
+      }
+
+      priceEl.innerHTML = `1 CX = ${symbol}${current}`;
+      previous = current;
+
+      setTimeout(() => {
+        priceBox.classList.remove("glow-green", "glow-red");
+      }, 1200);
+    } catch (err) {
+      console.error("CX Price Fetch Failed", err);
+    }
+  }
+
+  // Toggle dropdown on click
+  wrapper.addEventListener("click", () => {
+    dropdown.style.display = dropdown.style.display === "block" ? "none" : "block";
+  });
+
+  // Handle coin switch
+  document.querySelectorAll(".cx-option").forEach(opt => {
+    opt.addEventListener("click", (e) => {
+      against = e.target.getAttribute("data-coin");
+      previous = null;
+      dropdown.style.display = "none";
+      fetchAndUpdate();
+    });
+  });
+
+  fetchAndUpdate();
+  setInterval(fetchAndUpdate, 2000);
+}
+
+window.addEventListener("DOMContentLoaded", priceDisplayCX);
+</script>
+
+
+</body>
+</html>
